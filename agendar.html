@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Agendar Consulta – Consultório Ramos</title>
+  <meta name="description" content="Agende sua consulta online com a Dra. Fernanda Ramos. Escolha o melhor dia e horário para o seu atendimento de forma rápida e segura." />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="agendar.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Inter:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <!-- EmailJS SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+  <!-- Backend API helpers -->
+  <script src="api.js"></script>
+</head>
+<body>
+
+  <!-- NAVBAR -->
+  <nav class="navbar">
+    <div class="logo">🌿 Consultório Ramos</div>
+    <ul class="nav-links" id="navLinks">
+      <li><a href="index.html">Início</a></li>
+      <li><a href="sobre.html">Sobre</a></li>
+      <li><a href="index.html#servicos">Serviços</a></li>
+      <li><a href="agendar.html" class="nav-active">Agendar</a></li>
+      <li><a href="pre-avaliacao.html">Pré-Avaliação</a></li>
+    </ul>
+    <a href="agendar.html" class="btn-nav">Agendar Consulta</a>
+    <button class="hamburger" id="hamburger" aria-label="Abrir menu">&#9776;</button>
+  </nav>
+
+  <!-- HERO -->
+  <section class="agendar-hero">
+    <div class="hero-blob blob1"></div>
+    <div class="hero-blob blob2"></div>
+    <div class="hero-blob blob3"></div>
+    <div class="particles">
+      <span></span><span></span><span></span><span></span>
+      <span></span><span></span><span></span><span></span>
+    </div>
+    <div class="agendar-hero-content">
+      <span class="badge"><span class="badge-dot"></span> Rápido · Fácil · Seguro</span>
+      <h1>Agende sua <span class="highlight">consulta</span></h1>
+      <p class="hero-tagline">Escolha o melhor dia e horário para o seu atendimento.</p>
+    </div>
+  </section>
+
+  <!-- AGENDAMENTO -->
+  <section class="agendar-section" id="agendar">
+    <div class="agendar-grid">
+
+      <!-- CALENDÁRIO -->
+      <div class="calendar-card">
+        <div class="calendar-header">
+          <button class="cal-nav" id="prevMonth" aria-label="Mês anterior">&#8249;</button>
+          <h3 id="calTitle"></h3>
+          <button class="cal-nav" id="nextMonth" aria-label="Próximo mês">&#8250;</button>
+        </div>
+
+        <div class="calendar-weekdays">
+          <span>Dom</span><span>Seg</span><span>Ter</span>
+          <span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span>
+        </div>
+
+        <div class="calendar-days" id="calDays"></div>
+
+        <div class="time-slots" id="timeSlots" style="display:none">
+          <h4>Horários disponíveis</h4>
+          <div class="slots-grid" id="slotsGrid"></div>
+        </div>
+      </div>
+
+      <!-- FORMULÁRIO -->
+      <div class="form-card">
+        <h3>Seus dados</h3>
+
+        <div class="booking-summary empty" id="bookingSummary">
+          📅 Selecione uma data e horário no calendário
+        </div>
+
+        <form id="agendarForm" novalidate>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="nome">Nome completo *</label>
+              <input type="text" id="nome" placeholder="Seu nome" required />
+            </div>
+            <div class="form-group">
+              <label for="telefone">Telefone *</label>
+              <input type="tel" id="telefone" placeholder="(00) 00000-0000" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="email">E-mail *</label>
+            <input type="email" id="email" placeholder="seu@email.com" required />
+          </div>
+
+          <div class="form-group">
+            <label for="tipo">Tipo de consulta *</label>
+            <select id="tipo" required>
+              <option value="">Selecione...</option>
+              <option>Primeira consulta</option>
+              <option>Retorno</option>
+              <option>Telemedicina</option>
+              <option>Exame de resultado</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="obs">Observações (opcional)</label>
+            <textarea id="obs" placeholder="Informe sintomas, dúvidas ou informações relevantes..."></textarea>
+          </div>
+
+          <button type="submit" class="btn-submit" id="submitBtn" disabled>
+            <span id="submitLabel">Confirmar Agendamento</span>
+            <span id="submitSpinner" class="btn-spinner" style="display:none">
+              <span class="spinner"></span> Enviando...
+            </span>
+          </button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer>
+    <p>© 2026 Consultório Ramos · Todos os direitos reservados</p>
+    <p>📍 Rua das Flores, 123 · São Paulo, SP &nbsp;|&nbsp; 📞 (00) 00000-0000</p>
+  </footer>
+
+  <!-- MODAL SUCESSO -->
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal">
+      <div class="modal-icon">✅</div>
+      <h3>Consulta agendada!</h3>
+      <p>Um e-mail de confirmação foi enviado para <strong id="modalEmail"></strong>. Verifique sua caixa de entrada.</p>
+      <div class="modal-detail" id="modalDetail"></div>
+      <button class="btn-submit" onclick="closeModal()">Fechar</button>
+    </div>
+  </div>
+
+  <!-- MODAL ERRO -->
+  <div class="modal-overlay" id="modalErro">
+    <div class="modal">
+      <div class="modal-icon">⚠️</div>
+      <h3>Ops! Algo deu errado.</h3>
+      <p>Não foi possível concluir o agendamento. Verifique sua conexão e tente novamente, ou entre em contato pelo telefone <strong>(00) 00000-0000</strong>.</p>
+      <button class="btn-submit" onclick="document.getElementById('modalErro').classList.remove('open')">Tentar novamente</button>
+    </div>
+  </div>
+
+  <script>
+    // ── EmailJS ───────────────────────────────────────────────────────────
+    const EMAILJS_PUBLIC_KEY  = 'tDOOgh3i3HfAYauD6';
+    const EMAILJS_SERVICE_ID  = 'service_j3r3arh';
+    const EMAILJS_TEMPLATE_ID = 'template_bdtsohd';
+    // ─────────────────────────────────────────────────────────────────────
+
+    emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
+
+    // ── Hamburger ──
+    const hamburger = document.getElementById('hamburger');
+    const navLinks  = document.getElementById('navLinks');
+    hamburger.addEventListener('click', () => {
+      navLinks.classList.toggle('nav-open');
+      hamburger.classList.toggle('active');
+    });
+    document.addEventListener('click', (e) => {
+      if (!hamburger.contains(e.target) && !navLinks.contains(e.target)) {
+        navLinks.classList.remove('nav-open');
+        hamburger.classList.remove('active');
+      }
+    });
+
+    // ── Estado ──
+    const state = { year: 0, month: 0, selectedDate: null, selectedSlot: null };
+    const TAKEN     = { '09:00': true, '11:00': true, '14:30': true };
+    const ALL_SLOTS = ['08:00','09:00','10:00','11:00','13:00','14:00','14:30','15:30','16:00','17:00'];
+    const MONTHS    = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+    const WEEKDAYS  = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'];
+
+    function init() {
+      const now = new Date();
+      state.year  = now.getFullYear();
+      state.month = now.getMonth();
+      renderCalendar();
+    }
+
+    function renderCalendar() {
+      const { year, month } = state;
+      document.getElementById('calTitle').textContent = `${MONTHS[month]} ${year}`;
+
+      const firstDay    = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const today       = new Date(); today.setHours(0,0,0,0);
+      const grid        = document.getElementById('calDays');
+      grid.innerHTML    = '';
+
+      for (let i = 0; i < firstDay; i++) {
+        const el = document.createElement('button');
+        el.className = 'cal-day empty'; el.disabled = true;
+        grid.appendChild(el);
+      }
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const date      = new Date(year, month, d);
+        const el        = document.createElement('button');
+        el.textContent  = d;
+        el.className    = 'cal-day';
+
+        const isPast     = date < today;
+        const isWeekend  = date.getDay() === 0 || date.getDay() === 6;
+        const isToday    = date.toDateString() === today.toDateString();
+        const isSelected = state.selectedDate && date.toDateString() === state.selectedDate.toDateString();
+
+        if (isPast || isWeekend) {
+          el.classList.add('disabled'); el.disabled = true;
+        } else {
+          if (isToday)    el.classList.add('today');
+          if (isSelected) el.classList.add('selected');
+          el.addEventListener('click', () => selectDate(date));
+        }
+        grid.appendChild(el);
+      }
+    }
+
+    function selectDate(date) {
+      state.selectedDate = date; state.selectedSlot = null;
+      renderCalendar(); renderSlots(); updateSummary(); updateSubmit();
+    }
+
+    function renderSlots() {
+      const wrap = document.getElementById('timeSlots');
+      const grid = document.getElementById('slotsGrid');
+      wrap.style.display = 'block';
+      grid.innerHTML = '';
+
+      ALL_SLOTS.forEach(slot => {
+        const btn      = document.createElement('button');
+        btn.type       = 'button';
+        btn.textContent = slot;
+        btn.className  = 'slot-btn';
+
+        if (TAKEN[slot]) {
+          btn.classList.add('taken'); btn.disabled = true;
+        } else {
+          if (state.selectedSlot === slot) btn.classList.add('selected');
+          btn.addEventListener('click', () => selectSlot(slot));
+        }
+        grid.appendChild(btn);
+      });
+    }
+
+    function selectSlot(slot) {
+      state.selectedSlot = slot;
+      renderSlots(); updateSummary(); updateSubmit();
+    }
+
+    function updateSummary() {
+      const el = document.getElementById('bookingSummary');
+      if (state.selectedDate && state.selectedSlot) {
+        const fmt = state.selectedDate.toLocaleDateString('pt-BR', { weekday:'long', day:'numeric', month:'long' });
+        el.textContent = `📅 ${fmt} às ${state.selectedSlot}`;
+        el.classList.remove('empty');
+      } else if (state.selectedDate) {
+        el.textContent = '🕐 Agora selecione um horário';
+        el.classList.add('empty');
+      } else {
+        el.textContent = '📅 Selecione uma data e horário no calendário';
+        el.classList.add('empty');
+      }
+    }
+
+    function updateSubmit() {
+      document.getElementById('submitBtn').disabled = !(state.selectedDate && state.selectedSlot);
+    }
+
+    // ── Navegação de meses ──
+    document.getElementById('prevMonth').addEventListener('click', () => {
+      const now = new Date();
+      if (state.year === now.getFullYear() && state.month === now.getMonth()) return;
+      state.month--;
+      if (state.month < 0) { state.month = 11; state.year--; }
+      state.selectedDate = null; state.selectedSlot = null;
+      renderCalendar();
+      document.getElementById('timeSlots').style.display = 'none';
+      updateSummary(); updateSubmit();
+    });
+
+    document.getElementById('nextMonth').addEventListener('click', () => {
+      state.month++;
+      if (state.month > 11) { state.month = 0; state.year++; }
+      state.selectedDate = null; state.selectedSlot = null;
+      renderCalendar();
+      document.getElementById('timeSlots').style.display = 'none';
+      updateSummary(); updateSubmit();
+    });
+
+    // ── Submit com EmailJS ──
+    document.getElementById('agendarForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const nome     = document.getElementById('nome').value.trim();
+      const email    = document.getElementById('email').value.trim();
+      const telefone = document.getElementById('telefone').value.trim();
+      const tipo     = document.getElementById('tipo').value;
+      const obs      = document.getElementById('obs').value.trim();
+
+      if (!nome || !email || !tipo) {
+        alert('Por favor, preencha todos os campos obrigatórios.');
+        return;
+      }
+
+      const d         = state.selectedDate;
+      const dataFmt   = d.toLocaleDateString('pt-BR', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+      const diaSemana = WEEKDAYS[d.getDay()];
+
+      setLoading(true);
+
+      try {
+        // 1) Persiste o agendamento no banco via API (novo).
+        await postJSON('/api/agendamentos', {
+          nomeCliente: nome,
+          servico:     tipo,
+          data:        toISODate(d),
+          horario:     state.selectedSlot,
+          email:       email,
+          telefone:    telefone,
+          observacoes: obs,
+        });
+
+        // 2) Envia o e-mail de confirmação (fallback já existente).
+        try {
+          await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
+            to_name:    nome,
+            to_email:   email,
+            telefone:   telefone,
+            tipo:       tipo,
+            data:       dataFmt,
+            data_curta: d.toLocaleDateString('pt-BR', { day:'numeric', month:'long' }),
+            dia_semana: diaSemana,
+            horario:    state.selectedSlot,
+            obs:        obs || 'Nenhuma observação informada.',
+          });
+        } catch (emailErr) {
+          console.warn('EmailJS falhou, mas o agendamento foi salvo:', emailErr);
+        }
+
+        document.getElementById('modalEmail').textContent  = email;
+        document.getElementById('modalDetail').innerHTML   =
+          `<strong>${nome}</strong><br>📅 ${dataFmt}<br>🕐 ${state.selectedSlot}<br>📋 ${tipo}`;
+        document.getElementById('modalOverlay').classList.add('open');
+
+      } catch (err) {
+        console.error('Erro ao agendar:', err);
+        document.getElementById('modalErro').classList.add('open');
+      } finally {
+        setLoading(false);
+      }
+    });
+
+    function setLoading(on) {
+      const btn     = document.getElementById('submitBtn');
+      const label   = document.getElementById('submitLabel');
+      const spinner = document.getElementById('submitSpinner');
+      btn.disabled      = on;
+      label.style.display   = on ? 'none'   : 'inline';
+      spinner.style.display = on ? 'inline' : 'none';
+    }
+
+    function closeModal() {
+      document.getElementById('modalOverlay').classList.remove('open');
+      document.getElementById('agendarForm').reset();
+      state.selectedDate = null; state.selectedSlot = null;
+      renderCalendar();
+      document.getElementById('timeSlots').style.display = 'none';
+      updateSummary(); updateSubmit();
+    }
+
+    // ── Scroll reveal ──
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); });
+    }, { threshold: 0.1 });
+    document.querySelectorAll('.agendar-section').forEach(el => observer.observe(el));
+
+    // ── Máscara telefone ──
+    document.getElementById('telefone').addEventListener('input', (e) => {
+      let v = e.target.value.replace(/\D/g,'').slice(0,11);
+      if (v.length > 6)      v = `(${v.slice(0,2)}) ${v.slice(2,7)}-${v.slice(7)}`;
+      else if (v.length > 2) v = `(${v.slice(0,2)}) ${v.slice(2)}`;
+      else if (v.length > 0) v = `(${v}`;
+      e.target.value = v;
+    });
+
+    init();
+  </script>
+
+</body>
+</html>
