@@ -347,8 +347,19 @@
         }
 
         document.getElementById('modalEmail').textContent  = email;
-        document.getElementById('modalDetail').innerHTML   =
-          `<strong>${nome}</strong><br>📅 ${dataFmt}<br>🕐 ${state.selectedSlot}<br>📋 ${tipo}`;
+        const modalDetail = document.getElementById('modalDetail');
+        modalDetail.replaceChildren();
+        const strongNome = document.createElement('strong');
+        strongNome.textContent = nome;
+        modalDetail.append(
+          strongNome,
+          document.createElement('br'),
+          `📅 ${dataFmt}`,
+          document.createElement('br'),
+          `🕐 ${state.selectedSlot}`,
+          document.createElement('br'),
+          `📋 ${tipo}`
+        );
         document.getElementById('modalOverlay').classList.add('open');
 
       } catch (err) {

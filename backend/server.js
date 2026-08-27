@@ -1,42 +1,103 @@
 // server.js
-// Servidor Express com CORS e rotas REST para o Consultório Ramos.
+// Servidor Express com CORS configurável, segurança (Helmet + rate limit) e rotas REST.
 
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 const db = require('./database');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 // ── Middlewares ────────────────────────────────────────────────────────────
-app.use(cors());            // permite requisições de qualquer origem (dev local)
-app.use(express.json());    // faz o parse do corpo JSON das requisições
+app.use(helmet());           // headers de segurança padrão (X-Content-Type-Options, etc.)
+app.disable('x-powered-by'); // remove o header que expõe o Express
+
+// CORS com allowlist configurável via variável de ambiente ALLOWED_ORIGINS
+// (ex.: ALLOWED_ORIGINS="https://meudominio.com,https://www.meudominio.com").
+// Sem a variável, usa um fallback seguro para desenvolvimento local
+// (localhost/127.0.0.1 e file://, cujo Origin é "null").
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin) return callback(null, true); // curl/Postman/same-origin
+      if (allowedOrigins.length > 0) {
+        return callback(null, allowedOrigins.includes(origin));
+      }
+      const isDevOrigin =
+        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) || origin === 'null';
+      return callback(null, isDevOrigin);
+    },
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type'],
+  })
+);
+
+app.use(express.json({ limit: '100kb' })); // limita o tamanho do corpo JSON
+
+// Rate limiting por IP para mitigar abuso/brute force nas rotas da API.
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutos
+  max: 100,                 // máximo de 100 requisições por IP na janela
+  standardHeaders: true,    // envia headers RateLimit-*
+  legacyHeaders: false,     // desativa X-RateLimit-* (deprecated)
+  message: { error: 'Muitas requisições. Tente novamente mais tarde.' },
+});
+app.use('/api/', apiLimiter);
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 function isNonEmptyString(value) {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+// Normaliza strings opcionais: limita o tamanho e converte vazias em null.
+function optionalString(value, maxLength) {
+  if (typeof value !== 'string') return null;
+  const v = value.trim().slice(0, maxLength);
+  return v.length > 0 ? v : null;
+}
+
+const LIMITS = {
+  nomeCliente: 120,
+  servico: 60,
+  email: 254,
+  telefone: 20,
+  observacoes: 500,
+};
+
+const RE_DATA = /^\d{4}-\d{2}-\d{2}$/;
+const RE_HORARIO = /^\d{2}:\d{2}$/;
+const RE_EMAIL = /^[^\s@]+@[^\s@]+$/;
+
 // ── Agendamentos ───────────────────────────────────────────────────────────
 
 // POST /api/agendamentos — valida e insere um agendamento.
 app.post('/api/agendamentos', (req, res) => {
   const body = req.body || {};
-  const nomeCliente = body.nomeCliente;
-  const servico = body.servico;
-  const data = body.data;
-  const horario = body.horario;
 
-  // Campos opcionais: normaliza strings vazias para null.
-  const email = isNonEmptyString(body.email) ? body.email.trim() : null;
-  const telefone = isNonEmptyString(body.telefone) ? body.telefone.trim() : null;
-  const observacoes = isNonEmptyString(body.observacoes) ? body.observacoes.trim() : null;
+  const nomeCliente = isNonEmptyString(body.nomeCliente)
+    ? body.nomeCliente.trim().slice(0, LIMITS.nomeCliente)
+    : '';
+  const servico = isNonEmptyString(body.servico) ? body.servico.trim().slice(0, LIMITS.servico) : '';
+  const data = isNonEmptyString(body.data) ? body.data.trim() : '';
+  const horario = isNonEmptyString(body.horario) ? body.horario.trim() : '';
+
+  const email = optionalString(body.email, LIMITS.email);
+  const telefone = optionalString(body.telefone, LIMITS.telefone);
+  const observacoes = optionalString(body.observacoes, LIMITS.observacoes);
 
   const erros = [];
-  if (!isNonEmptyString(nomeCliente)) erros.push('nomeCliente é obrigatório');
-  if (!isNonEmptyString(servico)) erros.push('servico é obrigatório');
-  if (!isNonEmptyString(data)) erros.push('data é obrigatória (formato YYYY-MM-DD)');
-  if (!isNonEmptyString(horario)) erros.push('horario é obrigatório (formato HH:MM)');
+  if (!nomeCliente) erros.push('nomeCliente é obrigatório');
+  if (!servico) erros.push('servico é obrigatório');
+  if (!RE_DATA.test(data)) erros.push('data é obrigatória (formato YYYY-MM-DD)');
+  if (!RE_HORARIO.test(horario)) erros.push('horario é obrigatório (formato HH:MM)');
+  if (email && !RE_EMAIL.test(email)) erros.push('email inválido');
 
   if (erros.length > 0) {
     return res.status(400).json({ error: 'Validação falhou', detalhes: erros });
@@ -47,28 +108,24 @@ app.post('/api/agendamentos', (req, res) => {
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `;
 
-  db.run(
-    sql,
-    [nomeCliente.trim(), servico.trim(), data.trim(), horario.trim(), email, telefone, observacoes],
-    function (err) {
-      if (err) {
-        console.error('Erro ao inserir agendamento:', err.message);
-        return res.status(500).json({ error: 'Erro ao salvar agendamento' });
-      }
-
-      res.status(201).json({
-        id: this.lastID,
-        nomeCliente: nomeCliente.trim(),
-        servico: servico.trim(),
-        data: data.trim(),
-        horario: horario.trim(),
-        email,
-        telefone,
-        observacoes,
-        criadoEm: new Date().toISOString(),
-      });
+  db.run(sql, [nomeCliente, servico, data, horario, email, telefone, observacoes], function (err) {
+    if (err) {
+      console.error('Erro ao inserir agendamento:', err.message);
+      return res.status(500).json({ error: 'Erro ao salvar agendamento' });
     }
-  );
+
+    res.status(201).json({
+      id: this.lastID,
+      nomeCliente,
+      servico,
+      data,
+      horario,
+      email,
+      telefone,
+      observacoes,
+      criadoEm: new Date().toISOString(),
+    });
+  });
 });
 
 // GET /api/agendamentos — lista agendamentos ordenados por data e horário.
@@ -92,6 +149,11 @@ app.post('/api/pre-avaliacao', (req, res) => {
 
   if (!respostas || typeof respostas !== 'object' || Array.isArray(respostas) || Object.keys(respostas).length === 0) {
     return res.status(400).json({ error: 'É necessário enviar um objeto JSON com as respostas' });
+  }
+
+  // Guarda contra payloads excessivamente largos.
+  if (Object.keys(respostas).length > 200) {
+    return res.status(400).json({ error: 'Payload inválido: muitos campos' });
   }
 
   const json = JSON.stringify(respostas);

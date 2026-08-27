@@ -488,8 +488,20 @@
           console.warn('EmailJS falhou, mas a pré-avaliação foi salva:', emailErr);
         }
 
-        document.getElementById('modalResumo').innerHTML =
-          `<strong>${nome}</strong><br>📧 ${email}<br>📝 ${motivo.slice(0, 80)}${motivo.length > 80 ? '…' : ''}<br>😓 Estresse: ${estresse}/10`;
+        const modalResumo = document.getElementById('modalResumo');
+        modalResumo.replaceChildren();
+        const strongNome = document.createElement('strong');
+        strongNome.textContent = nome;
+        const motivoResumo = motivo.slice(0, 80) + (motivo.length > 80 ? '…' : '');
+        modalResumo.append(
+          strongNome,
+          document.createElement('br'),
+          `📧 ${email}`,
+          document.createElement('br'),
+          `📝 ${motivoResumo}`,
+          document.createElement('br'),
+          `😓 Estresse: ${estresse}/10`
+        );
         document.getElementById('modalSucesso').classList.add('open');
 
       } catch (err) {
